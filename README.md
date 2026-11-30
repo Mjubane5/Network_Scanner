@@ -1,27 +1,76 @@
 # Network Asset Scanner 📡
 
-A Python-based network reconnaissance tool created to demonstrate an understanding of **Layer 2 (Data Link)** communication and the **ARP (Address Resolution Protocol)**.
+A Python network reconnaissance tool built to show an understanding of **Layer 2 (Data Link)** communication and **ARP (Address Resolution Protocol)**.
 
 ## 🛠️ Overview
-This tool scans a local network to identify active devices by broadcasting ARP requests. It captures the response from devices on the network to map their **IP Addresses** to their unique **MAC (Hardware) Addresses**.
+The scanner broadcasts ARP "who-has" requests across a local network and collects the replies to map each device's **IP address** to its **MAC (hardware) address**. It then identifies the device manufacturer and can optionally check for open TCP ports and look up hostnames.
 
 ## 🚀 Features
-* **Custom Packet Crafting:** Uses the Scapy library to forge Ethernet frames and ARP requests.
-* **Network Reconnaissance:** Identifies active hosts even if they are configured to ignore standard ICMP "pings."
-* **Hardware Identification:** Retrieves the manufacturer-specific MAC address for every responding device.
+* **Custom packet crafting:** Uses Scapy to build Ethernet broadcast frames and ARP requests.
+* **Automatic subnet detection:** With no target given, it reads the routing table and scans the network you're connected to.
+* **Finds hosts that ignore ping:** Devices must answer ARP to talk on a LAN, so ARP finds hosts that drop ICMP.
+* **Vendor identification:** Matches each MAC address prefix (OUI) to a manufacturer, e.g. `Apple, Inc.` or `TP-LINK`.
+* **Optional TCP port check:** A multithreaded connect scan of chosen ports (`22,80,443`, `1-1024` or `common`).
+* **Optional reverse-DNS hostnames** (`--resolve`).
+* **JSON and CSV export** for reports or further analysis.
+* **Input validation and clear errors:** Rejects invalid or oversized ranges (anything over a /16) and explains missing drivers or permissions.
 
 ## 📋 Prerequisites
-To run this project, you need:
-1. **Python 3.12+**
-2. **Scapy Library:** `pip install scapy`
-3. **Npcap:** Must be installed in "WinPcap API-compatible Mode" (required for Windows packet injection).
-4. **Administrator Privileges:** Sending raw network packets requires elevated permissions.
+1. **Python 3.10+**
+2. **Scapy:** `pip install -r requirements.txt`
+3. **Npcap (Windows only):** Install it from [npcap.com](https://npcap.com) with **"WinPcap API-compatible Mode"** ticked. It's needed to send raw packets.
+4. **Administrator / root privileges:** Raw packet sending needs elevated permissions.
 
-## ⚠️ Networking Lessons Learned
-During development on the University of Fort Hare (UFH) network, I encountered **Client Isolation** and **Port Blocks**. This project helped me understand:
-* **Layer 2 vs Layer 3:** Why ARP scans are more "honest" than Pings.
-* **Security Constraints:** How managed Wi-Fi networks prevent device-to-device communication.
-* **Firewall Limitations:** Navigating network blocks (e.g., SSH Port 22) by switching to HTTPS protocols.
+## ⚙️ Usage
+```bash
+# Auto-detect your local subnet and scan it
+python scanner.py
 
-## ⚖️ Ethical Disclaimer
-This tool is for educational and authorized security testing purposes only. Scanning networks without permission is illegal and unethical.
+# Scan a specific range
+python scanner.py 192.168.0.0/24
+
+# Add hostnames and check common service ports
+python scanner.py 192.168.0.0/24 --resolve -p common
+
+# Save results
+python scanner.py 192.168.0.0/24 -p 22,80,443 --json hosts.json --csv hosts.csv
+```
+
+| Option | Description |
+|---|---|
+| `target` | IPv4 address or CIDR range (default: auto-detect) |
+| `-t, --timeout` | Seconds to wait for ARP replies (default: 2) |
+| `-r, --retries` | Extra ARP rounds for hosts that missed the first one (default: 1) |
+| `-p, --ports` | TCP ports to test: `22,80`, `1-1024` or `common` |
+| `--port-timeout` | Seconds per TCP connection attempt (default: 0.5) |
+| `--resolve` | Look up hostnames with reverse DNS |
+| `--json FILE` / `--csv FILE` | Export results |
+
+Example output:
+```
+[*] ARP scanning 192.168.0.0/24 (256 addresses)...
+[*] Found 3 host(s); testing 3 TCP port(s) on each...
+
+IP Address      MAC Address        Vendor                      Open Ports
+-------------------------------------------------------------------------
+192.168.0.1     3c:84:6a:12:34:56  TP-LINK TECHNOLOGIES CO.,LT 80, 443
+192.168.0.105   f0:18:98:ab:cd:ef  Apple, Inc.                 -
+192.168.0.199   00:50:56:aa:bb:cc  VMware, Inc.                22
+
+[*] 3 device(s) found.
+```
+
+## 🧪 Running the tests
+The tests mock the network layer, so they run without Npcap or admin rights:
+```bash
+python -m unittest discover -s tests -v
+```
+
+## ⚠️ Networking lessons learned
+While developing this on the University of Fort Hare (UFH) network, I ran into **client isolation** and **port blocks**. The project helped me understand:
+* **Layer 2 vs Layer 3:** Why ARP scans are more "honest" than pings.
+* **Security constraints:** How managed Wi-Fi networks stop devices from talking to each other.
+* **Firewall limitations:** Working around network blocks (e.g. SSH port 22) by switching to HTTPS.
+
+## ⚖️ Ethical disclaimer
+This tool is for education and authorised security testing only. Scanning networks without permission is illegal and unethical.

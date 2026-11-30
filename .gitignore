@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# IDE (PyCharm / IntelliJ)
+.idea/
+*.iml
+
+# Scan results can contain details of private networks
+*.json
+*.csv

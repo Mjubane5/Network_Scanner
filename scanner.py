@@ -17,6 +17,7 @@ import ipaddress
 import json
 import socket
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from typing import Iterable, List, Optional, Sequence
@@ -129,15 +130,38 @@ def check_port(ip: str, port: int, timeout: float) -> bool:
 
 # ---------------------------------------------------------------- scanning
 def arp_scan(network: str, timeout: float = 2.0, retries: int = 1) -> List[Host]:
-    """Broadcast ARP 'who-has' requests and collect the replies."""
+    """Broadcast ARP 'who-has' requests and collect the replies.
+
+    Replies are gathered with a sniffer rather than Scapy's srp(): some Wi-Fi
+    drivers (notably Intel adapters on Windows) hand frames up with an 802.1Q
+    VLAN tag, giving Ether/Dot1Q/ARP, which srp() never matches to the request.
+    """
     import scapy.all as scapy
 
-    request = scapy.Ether(dst="ff:ff:ff:ff:ff:ff") / scapy.ARP(pdst=network)
-    answered, _ = scapy.srp(request, timeout=timeout, retry=retries, verbose=False)
+    net = ipaddress.ip_network(network, strict=False)
+    hosts: dict = {}
 
-    hosts = {}
-    for _sent, reply in answered:
-        hosts[reply.psrc] = Host(ip=reply.psrc, mac=reply.hwsrc.lower())
+    def on_packet(pkt) -> None:
+        arp = pkt.getlayer(scapy.ARP)
+        if arp is None or arp.op != 2:  # 2 = "is-at" (reply)
+            return
+        try:
+            ip = ipaddress.ip_address(arp.psrc)
+        except ValueError:
+            return
+        if ip in net:
+            hosts[arp.psrc] = Host(ip=arp.psrc, mac=str(arp.hwsrc).lower())
+
+    sniffer = scapy.AsyncSniffer(filter="arp", prn=on_packet, store=False)
+    sniffer.start()
+    time.sleep(0.3)  # let the capture start before the first request goes out
+    request = scapy.Ether(dst="ff:ff:ff:ff:ff:ff") / scapy.ARP(pdst=str(net))
+    try:
+        for _ in range(1 + max(0, retries)):
+            scapy.sendp(request, verbose=False)
+            time.sleep(timeout)
+    finally:
+        sniffer.stop()
     return sorted(hosts.values(), key=lambda h: ipaddress.IPv4Address(h.ip))
 
 

@@ -48,21 +48,43 @@ class PortCheckTests(unittest.TestCase):
         self.assertFalse(scanner.check_port("127.0.0.1", port, 1))
 
 
-class FakeReply:
-    def __init__(self, ip, mac):
-        self.psrc, self.hwsrc = ip, mac
+class FakeSniffer:
+    """Stands in for scapy's AsyncSniffer; sendp() feeds it canned replies."""
+    instance = None
+
+    def __init__(self, prn, **kwargs):
+        self.prn = prn
+        FakeSniffer.instance = self
+
+    def start(self):
+        pass
+
+    def stop(self):
+        return []
 
 
 class ScanTests(unittest.TestCase):
-    def test_arp_scan_sorts_and_dedupes(self):
-        answered = [
-            (None, FakeReply("192.168.0.20", "AA:BB:CC:00:00:02")),
-            (None, FakeReply("192.168.0.3", "aa:bb:cc:00:00:01")),
-            (None, FakeReply("192.168.0.20", "AA:BB:CC:00:00:02")),
+    def test_arp_scan_handles_vlan_tags_dedupes_and_filters(self):
+        from scapy.all import ARP, Dot1Q, Ether
+
+        replies = [
+            Ether() / ARP(op=2, psrc="192.168.0.20", hwsrc="AA:BB:CC:00:00:02"),
+            # Intel Wi-Fi on Windows delivers replies with an 802.1Q tag
+            Ether() / Dot1Q(vlan=0) / ARP(op=2, psrc="192.168.0.3", hwsrc="aa:bb:cc:00:00:01"),
+            Ether() / ARP(op=2, psrc="192.168.0.20", hwsrc="AA:BB:CC:00:00:02"),
+            Ether() / ARP(op=1, psrc="192.168.0.99", hwsrc="aa:bb:cc:00:00:09"),  # a request, not a reply
+            Ether() / ARP(op=2, psrc="10.0.0.5", hwsrc="aa:bb:cc:00:00:05"),       # outside the target range
         ]
-        with mock.patch("scapy.all.srp", return_value=(answered, [])) as srp:
-            hosts = scanner.arp_scan("192.168.0.0/24", timeout=1)
-        srp.assert_called_once()
+
+        def fake_sendp(*args, **kwargs):
+            for pkt in replies:
+                FakeSniffer.instance.prn(pkt)
+
+        with mock.patch("scapy.all.AsyncSniffer", FakeSniffer), \
+                mock.patch("scapy.all.sendp", side_effect=fake_sendp) as sendp, \
+                mock.patch.object(scanner.time, "sleep"):
+            hosts = scanner.arp_scan("192.168.0.0/24", timeout=1, retries=1)
+        self.assertEqual(sendp.call_count, 2)  # first round + one retry
         self.assertEqual([h.ip for h in hosts], ["192.168.0.3", "192.168.0.20"])
         self.assertEqual(hosts[1].mac, "aa:bb:cc:00:00:02")
 

@@ -73,6 +73,10 @@ class ScanTests(unittest.TestCase):
         with mock.patch.object(scanner, "arp_scan", side_effect=OSError("no pcap")):
             self.assertEqual(scanner.main(["192.168.0.0/30"]), 1)
 
+    def test_unknown_vendor_is_not_the_mac(self):
+        # Locally administered (randomised) MACs have no vendor entry.
+        self.assertEqual(scanner.lookup_vendor("5a:94:ef:e4:0c:dd"), "Unknown")
+
     def test_main_rejects_invalid_target(self):
         self.assertEqual(scanner.main(["999.1.1.1"]), 2)
 

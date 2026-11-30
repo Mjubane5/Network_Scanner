@@ -3,8 +3,9 @@
 #   docker compose run --rm scanner                          # auto-detect and scan your subnet
 #   docker compose run --rm scanner 192.168.0.0/24 -p common --resolve --json hosts.json
 #
-# Host networking lets the container send ARP on your real LAN (Linux hosts;
-# on Docker Desktop enable host networking under Settings -> Resources -> Network).
+# Host networking lets the container send ARP on your real LAN on a Linux host.
+# Docker Desktop (Windows/macOS) runs containers in a VM, so there it only sees
+# Docker's internal network; run scanner.py natively with Npcap instead.
 # Only scan networks you own or are authorised to test.
 
 services:

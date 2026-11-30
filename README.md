@@ -61,7 +61,9 @@ IP Address      MAC Address        Vendor                      Open Ports
 ```
 
 ### 🐳 Docker
-No Python or Npcap install needed on the host. The container uses host networking to reach your LAN. It drops every Linux capability except `NET_RAW` and has a read-only filesystem.
+No Python or Npcap install is needed on the host. The container uses host networking, drops every Linux capability except `NET_RAW` and has a read-only filesystem.
+
+> ⚠️ **Scanning your real LAN from Docker needs a Linux host** (e.g. a Raspberry Pi, a home server or a Linux laptop). Docker Desktop on Windows and macOS runs containers inside a VM, so ARP only reaches Docker's internal network (`192.168.65.0/24`). Even Docker Desktop's "host networking" option forwards TCP/UDP only, not ARP. On Windows, run `scanner.py` natively with Npcap instead.
 
 ```bash
 docker compose build
@@ -76,8 +78,6 @@ docker build -t network-scanner .
 docker run --rm --network host --cap-drop ALL --cap-add NET_RAW -v "$PWD/results:/results" \
     network-scanner 192.168.0.0/24 --csv hosts.csv
 ```
-
-> Host networking works out of the box on Linux (e.g. a Raspberry Pi or home server). On Docker Desktop (Windows/macOS), turn it on under *Settings → Resources → Network*. Without it, the container only sees Docker's internal network.
 
 ## 🖥️ Part of the Security Console
 The scanner also powers the network side of the [**Security Console**](https://github.com/Mjubane5/security-console). It adds scheduled scans, a device inventory, new-device alerts, Prometheus metrics and Grafana dashboards.

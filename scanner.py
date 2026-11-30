@@ -71,15 +71,25 @@ def parse_ports(spec: str) -> List[int]:
 
 def detect_local_network() -> Optional[str]:
     """Work out the subnet of the interface that holds the default route."""
-    from scapy.all import conf
+    from scapy.all import conf, get_if_addr
 
-    _iface, local_ip, _gw = conf.route.route("0.0.0.0")
+    iface, local_ip, _gw = conf.route.route("0.0.0.0")
+    if not local_ip or local_ip == "0.0.0.0":
+        # Inside Linux containers Scapy's route table can omit the source
+        # address; ask the interface for it instead.
+        try:
+            local_ip = get_if_addr(iface)
+        except Exception:
+            local_ip = None
     if not local_ip or local_ip == "0.0.0.0":
         return None
     local = int(ipaddress.IPv4Address(local_ip))
     best = None
-    for net, mask, _gw, _iface, addr, _metric in conf.route.routes:
-        if addr != local_ip or mask in (0, 0xFFFFFFFF) or (local & mask) != net:
+    for route in conf.route.routes:
+        net, mask, route_iface, addr = route[0], route[1], route[3], route[4]
+        if mask in (0, 0xFFFFFFFF) or (local & mask) != net:
+            continue
+        if addr != local_ip and str(route_iface) != str(iface):
             continue
         if best is None or mask > best[1]:
             best = (net, mask)
@@ -93,9 +103,14 @@ def lookup_vendor(mac: str) -> str:
     try:
         from scapy.all import conf
 
-        return conf.manufdb._get_manuf(mac) or "Unknown"
+        vendor = conf.manufdb._get_manuf(mac)
     except Exception:
         return "Unknown"
+    # Scapy echoes the MAC back when the prefix isn't in its database
+    # (e.g. randomised/locally administered addresses).
+    if not vendor or vendor.lower() == mac.lower():
+        return "Unknown"
+    return vendor
 
 
 def resolve_hostname(ip: str) -> str:

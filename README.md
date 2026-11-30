@@ -60,6 +60,28 @@ IP Address      MAC Address        Vendor                      Open Ports
 [*] 3 device(s) found.
 ```
 
+### 🐳 Docker
+No Python or Npcap install needed on the host. The container uses host networking to reach your LAN. It drops every Linux capability except `NET_RAW` and has a read-only filesystem.
+
+```bash
+docker compose build
+docker compose run --rm scanner                                   # auto-detect and scan
+docker compose run --rm scanner 192.168.0.0/24 -p common --resolve --json hosts.json
+# exports appear in ./results/
+```
+
+Plain `docker run` equivalent:
+```bash
+docker build -t network-scanner .
+docker run --rm --network host --cap-drop ALL --cap-add NET_RAW -v "$PWD/results:/results" \
+    network-scanner 192.168.0.0/24 --csv hosts.csv
+```
+
+> Host networking works out of the box on Linux (e.g. a Raspberry Pi or home server). On Docker Desktop (Windows/macOS), turn it on under *Settings → Resources → Network*. Without it, the container only sees Docker's internal network.
+
+## 🖥️ Part of the Security Console
+The scanner also powers the network side of the [**Security Console**](https://github.com/Mjubane5/security-console). It adds scheduled scans, a device inventory, new-device alerts, Prometheus metrics and Grafana dashboards.
+
 ## 🧪 Running the tests
 The tests mock the network layer, so they run without Npcap or admin rights:
 ```bash

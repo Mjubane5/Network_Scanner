@@ -1,0 +1,23 @@
+# Network Asset Scanner
+#
+#   docker compose run --rm scanner                          # auto-detect and scan your subnet
+#   docker compose run --rm scanner 192.168.0.0/24 -p common --resolve --json hosts.json
+#
+# Host networking lets the container send ARP on your real LAN (Linux hosts;
+# on Docker Desktop enable host networking under Settings -> Resources -> Network).
+# Only scan networks you own or are authorised to test.
+
+services:
+  scanner:
+    build: .
+    image: network-scanner:latest
+    network_mode: host
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]          # raw sockets for ARP, nothing else
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      HOME: /tmp                # Scapy writes its config/cache under $HOME
+    volumes:
+      - ./results:/results      # --json / --csv files land here

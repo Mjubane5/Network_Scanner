@@ -11,3 +11,6 @@ venv/
 # Scan results can contain details of private networks
 *.json
 *.csv
+
+# Docker scan output
+results/
